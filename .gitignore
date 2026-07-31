@@ -1,0 +1,17 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+dist/
+build/
+.env
+config
+!config.example
+.DS_Store
+# AI-agent instructions and coordination logs — local only, never committed
+CLAUDE.md
+docs/agent-coordination/

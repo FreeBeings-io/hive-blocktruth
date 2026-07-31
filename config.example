@@ -1,0 +1,69 @@
+# hive-blocktruth configuration — environment-file format.
+#
+# The service itself is configured by CLI flags (see `python -m blocktruth
+# --help`); this file is the deployment-side source of those flags, consumed
+# by the Docker entrypoint or a systemd EnvironmentFile= line. Copy to
+# `config` (gitignored) and edit. Every value here is an example, not a
+# recommendation — FreeBeings' own deployment uses this same mechanism.
+
+# --- database (required) -----------------------------------------------------
+# Read-write role for the sync service. The password belongs here (env/secret),
+# never in an image or unit file.
+BLOCKTRUTH_DSN="host=127.0.0.1 dbname=blocktruth user=blocktruth_rw password=change-me"
+
+# --- block sources -----------------------------------------------------------
+# 'public' = health-aware pool of community API nodes (default; polite,
+#            throttled backfill).
+# 'local'  = a trusted hived JSON-RPC endpoint: no rotation, no politeness
+#            throttle, higher backfill concurrency.
+# 'haf'    = read a local HAF node's Postgres directly (no HTTP/pagination);
+#            requires HAF_DSN below.
+# Chain-linkage verification stays on for every source, and truth tables are
+# byte-identical whichever source served the blocks.
+# Mixed operation is expected: backfill from a local hived or HAF, live-follow
+# from the public pool (or local, if that node stays synced).
+SOURCE=public
+#BACKFILL_SOURCE=local
+#LIVE_SOURCE=public
+#LOCAL_ENDPOINT=http://127.0.0.1:8090
+# For SOURCE=haf — a libpq DSN to the HAF Postgres (a read-only role is enough):
+#HAF_DSN=host=127.0.0.1 dbname=haf_block_log user=blocktruth password=...
+
+# --- sync window -------------------------------------------------------------
+# Absolute START_BLOCK wins over FROM_BLOCKS_AGO; both apply to a fresh
+# database only (afterwards the checkpoint rules).
+# Example: Hive Engine genesis — the earliest possible HE NFT action.
+#START_BLOCK=41967403
+FROM_BLOCKS_AGO=1000
+
+# --- retention ---------------------------------------------------------------
+# Op types stored even when no registered app matches them (global, empty by
+# default — blocktruth keeps only what apps match). Comma-separated.
+# Per-app always-keep extension is future work; this is the only knob today.
+#BLOCKTRUTH_ALWAYS_KEEP=transfer_operation,account_create_operation
+
+# --- virtual ops -------------------------------------------------------------
+# Set to skip account_history_api.enum_virtual_ops entirely (the heaviest,
+# most rate-limited public-node call). Only safe when no app matches a
+# virtual op type — the follower already skips the fetch dynamically in that
+# case, so this flag mainly serves minimal local hived nodes that don't run
+# the account_history plugin.
+#NO_VIRTUAL_OPS=1
+
+#LOG_LEVEL=INFO
+
+# --- app registrations -------------------------------------------------------
+# Apps and matchers are data, not config: register them in the database via
+# the registry API (they hot-reload into the running service). Example — a
+# Hive Engine NFT consumer, with an array-aware contractName condition:
+#
+#   from blocktruth import registry
+#   app_id = await registry.register_app(conn, "he-nft-directory", 41967403)
+#   await registry.add_matcher(
+#       conn, app_id, "custom_json_operation",
+#       json_path="id", match_value="ssc-mainnet-hive",
+#       conditions=[{"path": "json.contractName",
+#                    "regex": r"^(nft|nftmarket)$"}],
+#   )
+#
+# See scripts/registry_demo.py for the end-to-end flow.
